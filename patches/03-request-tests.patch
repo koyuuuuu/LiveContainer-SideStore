@@ -1,0 +1,80 @@
+diff --git a/Tests/SideSignTests/ClientIdentityTests.swift b/Tests/SideSignTests/ClientIdentityTests.swift
+new file mode 100644
+index 0000000..bf2ab84
+--- /dev/null
++++ b/Tests/SideSignTests/ClientIdentityTests.swift
+@@ -0,0 +1,62 @@
++import Foundation
++import Testing
++@testable import SideSign
++
++struct ClientIdentityTests {
++    let appHeader = "X-Apple-Client-App-Name"
++    let idHeader = "X-Apple-I-Client-Bundle-Id"
++    let info = ["CFBundleName": "Fixture", "CFBundleIdentifier": "org.example.fixture"]
++    let fixture = AnisetteData(machineID: "", oneTimePassword: "", localUserID: "",
++        routingInfo: "", deviceID: "", serialNumber: "", clientInfo: "fixture-client-info",
++        userAgent: "", clientTime: "", locale: "", timeZone: "")
++
++    func request(_ operation: String, cpd: [String: String] = [:],
++                 bundle: [String: String]? = nil) throws -> URLRequest {
++        var overrides = SideSignHeaders()
++        overrides.grandSlam.userAgent = "fixture-user-agent"
++        let portal = DeveloperPortal(customHeaders: overrides)
++        return try portal.makeAuthenticationRequest(
++            parameters: ["o": operation, "cpd": cpd, "u": "fixture-private-value"],
++            anisetteData: fixture, bundleInfo: bundle ?? info)
++    }
++
++    @Test(arguments: ["init", "complete"])
++    func identifiesCaller(operation: String) throws {
++        let cpd = ["svct": "custom-service", "X-Apple-I-MD": "fixture-private-value"]
++        let req = try request(operation, cpd: cpd)
++        #expect(req.value(forHTTPHeaderField: appHeader) == "Fixture")
++        #expect(req.value(forHTTPHeaderField: idHeader) == "org.example.fixture")
++        #expect(req.value(forHTTPHeaderField: "User-Agent") == "fixture-user-agent")
++        #expect(req.value(forHTTPHeaderField: "X-MMe-Client-Info") == "fixture-client-info")
++        #expect(req.value(forHTTPHeaderField: "Connection") == "close")
++        let data = try #require(req.httpBody)
++        let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
++        let body = try #require((plist as? [String: Any])?["Request"] as? [String: Any])
++        #expect(body["o"] as? String == operation)
++        #expect(body["cpd"] as? [String: String] == cpd)
++    }
++
++    @Test func respectsOverrides() throws {
++        let req = try request("init", cpd: ["capp": "Custom", idHeader.lowercased(): "org.example.custom"])
++        #expect(req.value(forHTTPHeaderField: appHeader) == nil)
++        #expect(req.value(forHTTPHeaderField: idHeader) == nil)
++        let partial = try request("complete", cpd: ["cbid": "org.example.custom"])
++        #expect(partial.value(forHTTPHeaderField: appHeader) == "Fixture")
++        #expect(partial.value(forHTTPHeaderField: idHeader) == nil)
++    }
++
++    @Test func noFallbackOrInjection() throws {
++        for bundle in [[:], ["CFBundleName": "bad\r\nHeader", "CFBundleIdentifier": " "]] as [[String: String]] {
++            let req = try request("init", bundle: bundle)
++            #expect(req.value(forHTTPHeaderField: appHeader) == nil)
++            #expect(req.value(forHTTPHeaderField: idHeader) == nil)
++        }
++    }
++
++    @Test(arguments: ["apptokens", "unknown"])
++    func otherRequestsUnchanged(operation: String) throws {
++        let req = try request(operation)
++        #expect(req.value(forHTTPHeaderField: appHeader) == nil)
++        #expect(req.value(forHTTPHeaderField: idHeader) == nil)
++    }
++}
+diff --git a/Tests/SideSignTests/SideSignTests.swift b/Tests/SideSignTests/SideSignTests.swift
+index 81e54fe..969d109 100644
+--- a/Tests/SideSignTests/SideSignTests.swift
++++ b/Tests/SideSignTests/SideSignTests.swift
+@@ -6,6 +6,7 @@
+ //  Copyright © 2026 SideSign. All rights reserved.
+ //
+ 
++import Foundation
+ import Testing
+ @testable import SideSign
+ import CodeSignKit

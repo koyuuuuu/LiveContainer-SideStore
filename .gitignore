@@ -1,0 +1,6 @@
+__pycache__/
+*.ipa
+*.log
+/upstream/
+/out/
+/Payload/

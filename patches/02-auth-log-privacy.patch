@@ -1,0 +1,203 @@
+diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
+index 43f165b..3d0d7e2 100644
+--- a/Sources/DeveloperPortal/Authentication.swift
++++ b/Sources/DeveloperPortal/Authentication.swift
+@@ -27,3 +27,2 @@ public extension DeveloperPortal {
+         debugLog("[SideSign] Starting authenticate...")
+-        verboseLog("[SideSign] Authenticating Apple ID: \(sanitizedAppleID)")
+ 
+@@ -54,4 +53,2 @@ public extension DeveloperPortal {
+ 
+-        verboseLog("[SideSign] SRPClient started. Generated public key A: \(publicKey.hexEncodedString())")
+-
+         // 1. Send authentication 'init' request
+@@ -78,11 +75,2 @@ public extension DeveloperPortal {
+ 
+-        verboseLog("""
+-        [SideSign] Received init response:
+-          • c: \(c)
+-          • sp: \(initResponse["sp"] as? String ?? "nil")
+-          • salt: \(salt.hexEncodedString())
+-          • iterations: \(iterations)
+-          • B: \(serverPublicKey.hexEncodedString())
+-        """)
+-
+         let sp = initResponse["sp"] as? String
+@@ -118,3 +106,2 @@ public extension DeveloperPortal {
+         debugLog("[SideSign] Initiating SRP authentication step 2 (complete)...")
+-        verboseLog("[SideSign] Generated verification message M1: \(verificationMessage.hexEncodedString())")
+ 
+@@ -134,3 +121,3 @@ public extension DeveloperPortal {
+             let payload = prettyJSONString(from: completeResponseDictionary)
+-            debugLog("[SideSign] Missing encrypted data 'spd' in auth complete response: \(payload)")
++            debugLog("[SideSign] Missing encrypted data 'spd' in auth complete response")
+             throw ServerError.missingKey(key: "spd", jsonPayload: payload)
+@@ -140,3 +127,3 @@ public extension DeveloperPortal {
+             let payload = prettyJSONString(from: completeResponseDictionary)
+-            debugLog("[SideSign] Missing server verification message 'M2' in auth complete response: \(payload)")
++            debugLog("[SideSign] Missing server verification message 'M2' in auth complete response")
+             throw ServerError.missingKey(key: "M2", jsonPayload: payload)
+@@ -144,8 +131,2 @@ public extension DeveloperPortal {
+ 
+-        verboseLog("""
+-        [SideSign] Received SPD payload:
+-          • Encrypted SPD bytes: \(encryptedData.count)
+-          • M2: \(serverVerificationMessage.hexEncodedString())
+-        """)
+-
+         guard srpClient.verifyServerProof(serverVerificationMessage) else {
+@@ -190,4 +171,2 @@ public extension DeveloperPortal {
+ 
+-        verboseLog("[SideSign] Parse complete. dsid: \(dsid), token: \(idmsToken)")
+-
+         // 2FA auth type
+@@ -197,3 +176,2 @@ public extension DeveloperPortal {
+            ?? ((statusDictionary?["hsc"] as? Int) == 409 ? "pushedCode" : nil)
+-        verboseLog("[SideSign] Authentication status type: \(authType ?? "nil")")
+ 
+@@ -249,3 +227,2 @@ public extension DeveloperPortal {
+ 
+-                debugLog("[SideSign] Account repair required: \(message) (url: \(repairURL.absoluteString)). Prompting accountRepairHandler...")
+                 let decision = try await accountRepairHandler(repairURL, message)
+@@ -358,3 +335,3 @@ public extension DeveloperPortal {
+         } catch {
+-            debugLog("[SideSign] sendAuthenticationRequest network error: \(error)")
++            debugLog("[SideSign] sendAuthenticationRequest network error")
+             throw error
+@@ -372,3 +349,3 @@ public extension DeveloperPortal {
+             let rawStr = String(data: data, encoding: .utf8) ?? data.hexEncodedString()
+-            debugLog("[SideSign] Auth endpoint returned invalid response format: \(rawStr)")
++            debugLog("[SideSign] Auth endpoint returned invalid response format")
+             throw ServerError.invalidResponseFormat(rawPayload: rawStr)
+@@ -379,3 +356,3 @@ public extension DeveloperPortal {
+             let rawStr = prettyJSONString(from: responseDictionary)
+-            debugLog("[SideSign] Auth endpoint response missing 'Status': \(rawStr)")
++            debugLog("[SideSign] Auth endpoint response missing 'Status'")
+             throw ServerError.missingKey(key: "Status", jsonPayload: rawStr)
+@@ -386,3 +363,3 @@ public extension DeveloperPortal {
+             let errorDesc = status["em"] as? String
+-            debugLog("[SideSign] Auth endpoint returned error code \(errorCode): \(errorDesc ?? "No error message")")
++            debugLog("[SideSign] Auth endpoint returned error code \(errorCode)")
+             switch errorCode {
+@@ -445,3 +422,2 @@ public extension DeveloperPortal {
+             let payload = prettyJSONString(from: tokensDictionary)
+-            debugLog("[SideSign] Decrypted tokens missing t/\(app)/token")
+             throw ServerError.missingKey(key: "t/\(app)/token", jsonPayload: payload)
+@@ -449,4 +425,2 @@ public extension DeveloperPortal {
+ 
+-        verboseLog("[SideSign] Decrypted GrandSlam response: \(prettyJSONString(from: sanitizeTokens(tokensDictionary)))")
+-
+         let now = Date()
+@@ -553,3 +527,3 @@ public extension DeveloperPortal {
+                 .joined(separator: ": ")
+-            debugLog("[SideSign] \(actionName) alert from Apple (HTTP \(statusCode)): \(alertMsg)")
++            debugLog("[SideSign] \(actionName) alert from Apple (HTTP \(statusCode))")
+             throw DeveloperPortalError.invalid2FAResponse(cause: xmluiMessage ?? alertMsg)
+@@ -628,3 +602,2 @@ public extension DeveloperPortal {
+         while true {
+-            debugLog("[SideSign] Prompting user with 2FA request (\(currentRequest))...")
+             let response = try await verificationHandler(currentRequest)
+@@ -670,3 +643,3 @@ public extension DeveloperPortal {
+                         case .retry(let message):
+-                            debugLog("[SideSign] 2FA verification failed, retrying: \(message)")
++                            debugLog("[SideSign] 2FA verification failed")
+                             switch channel {
+@@ -690,3 +663,2 @@ public extension DeveloperPortal {
+         debugLog("[SideSign] Requesting trusted device 2FA code...")
+-        verboseLog("[SideSign] sendTrustedDevice2FACodeRequest for dsid: \(context.dsid)")
+ 
+@@ -695,6 +667,2 @@ public extension DeveloperPortal {
+ 
+-        if let allHeaders = request.allHTTPHeaderFields {
+-            verboseLog("[SideSign] sendTrustedDevice2FACodeRequest HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
+-        }
+-
+         let (data, response) = try await session.data(for: request)
+@@ -706,3 +674,3 @@ public extension DeveloperPortal {
+             let rawStr = prettyJSONString(from: data)
+-            debugLog("[SideSign] sendTrustedDevice2FACodeRequest failed (HTTP \(statusCode)): \(rawStr)")
++            debugLog("[SideSign] sendTrustedDevice2FACodeRequest failed (HTTP \(statusCode))")
+             throw ServerError.badServerResponse(reason: "Trusted device request failed (HTTP \(statusCode))", jsonPayload: rawStr)
+@@ -716,4 +684,2 @@ public extension DeveloperPortal {
+     {
+-        debugLog("[SideSign] Requesting secondary/phone 2FA code (mode: \(requestedMode), phoneID: \(requestedPhoneID ?? "auto"))...")
+-        verboseLog("[SideSign] sendPhone2FACodeRequest for dsid: \(context.dsid), requestedMode: \(requestedMode), phoneID: \(requestedPhoneID ?? "nil")")
+ 
+@@ -737,6 +703,2 @@ public extension DeveloperPortal {
+ 
+-        if let allHeaders = request.allHTTPHeaderFields {
+-            verboseLog("[SideSign] sendPhone2FACodeRequest HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
+-        }
+-
+         let (data, response) = try await session.data(for: request)
+@@ -746,3 +708,2 @@ public extension DeveloperPortal {
+         let rawStr = prettyJSONString(from: data)
+-        verboseLog("[SideSign] sendPhone2FACodeRequest raw response (HTTP \(statusCode)): \(rawStr)")
+ 
+@@ -761,3 +722,3 @@ public extension DeveloperPortal {
+             let msg = errorMsg ?? "Verification codes cannot be sent to this phone number at this time. Please try again later."
+-            debugLog("[SideSign] sendPhone2FACodeRequest rate-limited (\(errorCode), HTTP \(statusCode)): \(msg)")
++            debugLog("[SideSign] sendPhone2FACodeRequest rate-limited (\(errorCode), HTTP \(statusCode))")
+             throw DeveloperPortalError.tooManyAttempts(cause: msg)
+@@ -765,3 +726,3 @@ public extension DeveloperPortal {
+             let msg = errorMsg ?? "Failed to request verification code from Apple."
+-            debugLog("[SideSign] sendPhone2FACodeRequest error (\(errorCode), HTTP \(statusCode)): \(msg)")
++            debugLog("[SideSign] sendPhone2FACodeRequest error (\(errorCode), HTTP \(statusCode))")
+             throw ServerError.underlyingError(code: errorCode, message: msg)
+@@ -771,3 +732,3 @@ public extension DeveloperPortal {
+             let reason = errorMsg ?? HTTPStatusCodes.localizedDescription(for: statusCode)
+-            debugLog("[SideSign] sendPhone2FACodeRequest failed (HTTP \(statusCode)): \(reason)")
++            debugLog("[SideSign] sendPhone2FACodeRequest failed (HTTP \(statusCode))")
+             throw ServerError.badServerResponse(reason: reason, jsonPayload: rawStr)
+@@ -810,3 +771,2 @@ public extension DeveloperPortal {
+         }
+-        debugLog("[SideSign] sendPhone2FACodeRequest received phone response (id: \(phoneID), mode: \(activeMode), number: \(numberObfuscated), total phones: \(parsedNumbers.count))")
+ 
+@@ -824,6 +784,2 @@ public extension DeveloperPortal {
+ 
+-        if let allHeaders = verifyRequest.allHTTPHeaderFields {
+-            verboseLog("[SideSign] validateTrustedDevice2FACode HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
+-        }
+-
+         debugLog("[SideSign] Verifying trusted device security code...")
+@@ -848,6 +804,2 @@ public extension DeveloperPortal {
+ 
+-        if let allHeaders = verifyRequest.allHTTPHeaderFields {
+-            verboseLog("[SideSign] validatePhone2FACode HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
+-        }
+-
+         debugLog("[SideSign] Verifying secondary security code...")
+@@ -880,3 +832,3 @@ public extension DeveloperPortal {
+             let msg = errorMsg ?? "Too many verification code attempts. Please try again later."
+-            debugLog("[SideSign] Too many 2FA attempts (\(errorCode), HTTP \(statusCode)): \(msg)")
++            debugLog("[SideSign] Too many 2FA attempts (\(errorCode), HTTP \(statusCode))")
+             throw DeveloperPortalError.tooManyAttempts(cause: msg)
+@@ -884,3 +836,3 @@ public extension DeveloperPortal {
+             let msg = errorMsg ?? "Incorrect verification code. Please try again."
+-            debugLog("[SideSign] Incorrect 2FA verification code (\(errorCode), HTTP \(statusCode)): \(msg)")
++            debugLog("[SideSign] Incorrect 2FA verification code (\(errorCode), HTTP \(statusCode))")
+             return .retry(message: msg)
+@@ -888,3 +840,3 @@ public extension DeveloperPortal {
+             let msg = errorMsg ?? "2FA verification error"
+-            debugLog("[SideSign] 2FA verification error (\(errorCode), HTTP \(statusCode)): \(msg)")
++            debugLog("[SideSign] 2FA verification error (\(errorCode), HTTP \(statusCode))")
+             throw ServerError.underlyingError(code: errorCode, message: msg)
+@@ -894,3 +846,3 @@ public extension DeveloperPortal {
+             let message = xmluiMessage ?? errorMsg ?? xmluiTitle ?? "Verification failed"
+-            debugLog("[SideSign] 2FA verification fatal alert from Apple (HTTP \(statusCode)): \(message)")
++            debugLog("[SideSign] 2FA verification fatal alert from Apple (HTTP \(statusCode))")
+             throw DeveloperPortalError.invalid2FAResponse(cause: message)
+@@ -899,5 +851,4 @@ public extension DeveloperPortal {
+         guard statusCode == HTTPStatusCodes.ok else {
+-            let rawStr = prettyJSONString(from: data)
+             let reason = errorMsg ?? HTTPStatusCodes.localizedDescription(for: statusCode)
+-            debugLog("[SideSign] 2FA verification failed (HTTP \(statusCode)): \(reason) - body: \(rawStr)")
++            debugLog("[SideSign] 2FA verification failed (HTTP \(statusCode))")
+             return .retry(message: reason)
+@@ -907,5 +858,4 @@ public extension DeveloperPortal {
+             guard httpResponse?.allHeaderFields.keys.contains(where: { ($0 as? String)?.lowercased() == "x-apple-pe-token" }) == true else {
+-                let rawStr = prettyJSONString(from: data)
+                 let reason = errorMsg ?? "Incorrect verification code or missing session token"
+-                debugLog("[SideSign] Secondary code verification failed (HTTP \(HTTPStatusCodes.ok) missing PE token header): \(reason) - Body: \(rawStr)")
++                debugLog("[SideSign] Secondary code verification failed (HTTP \(HTTPStatusCodes.ok) missing PE token header)")
+                 return .retry(message: reason)

@@ -1,0 +1,48 @@
+diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
+index 0b8e0f2..43f165b 100644
+--- a/Sources/DeveloperPortal/Authentication.swift
++++ b/Sources/DeveloperPortal/Authentication.swift
+@@ -302,7 +302,10 @@ public extension DeveloperPortal {
+         return AuthSession(account: account, session: session)
+     }
+ 
+-    func sendAuthenticationRequest(parameters requestParameters: [String: any Sendable], anisetteData: AnisetteData) async throws -> [String: any Sendable] {
++    // Only the two handshake requests identify the calling application.
++    internal func makeAuthenticationRequest(parameters requestParameters: [String: any Sendable],
++                                            anisetteData: AnisetteData,
++                                            bundleInfo: [String: Any]) throws -> URLRequest {
+         let requestURL = Constants.URLs.grandSlamAuth
+         let h = customHeaders
+ 
+@@ -326,10 +329,29 @@ public extension DeveloperPortal {
+         ]
+         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+ 
+-        if let allHeaders = request.allHTTPHeaderFields {
+-            verboseLog("[SideSign] sendAuthenticationRequest HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
++        if let operation = requestParameters["o"] as? String,
++           operation == "init" || operation == "complete" {
++            let cpd = requestParameters["cpd"] as? [String: Any] ?? [:]
++            let fields = [
++                ("X-Apple-Client-App-Name", "capp", "CFBundleName"),
++                ("X-Apple-I-Client-Bundle-Id", "cbid", "CFBundleIdentifier")
++            ]
++            for (header, alias, key) in fields {
++                guard request.value(forHTTPHeaderField: header) == nil,
++                      !cpd.keys.contains(where: { $0.lowercased() == header.lowercased() || $0.lowercased() == alias }),
++                      let value = bundleInfo[key] as? String,
++                      !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
++                      value.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }) else { continue }
++                request.setValue(value, forHTTPHeaderField: header)
++            }
+         }
++        return request
++    }
+ 
++    func sendAuthenticationRequest(parameters requestParameters: [String: any Sendable], anisetteData: AnisetteData) async throws -> [String: any Sendable] {
++        let request = try makeAuthenticationRequest(parameters: requestParameters,
++                                                    anisetteData: anisetteData,
++                                                    bundleInfo: Bundle.main.infoDictionary ?? [:])
+         let (data, response): (Data, URLResponse)
+         do {
+             (data, response) = try await session.data(for: request)
