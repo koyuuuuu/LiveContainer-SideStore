@@ -1,0 +1,69 @@
+diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
+index 3d0d7e2..8fbf617 100644
+--- a/Sources/DeveloperPortal/Authentication.swift
++++ b/Sources/DeveloperPortal/Authentication.swift
+@@ -309,6 +309,16 @@ public extension DeveloperPortal {
+         if let operation = requestParameters["o"] as? String,
+            operation == "init" || operation == "complete" {
+             let cpd = requestParameters["cpd"] as? [String: Any] ?? [:]
++            // Keep the transport header consistent with the caller's existing CPD.
++            // Do not invent an identifier, alter the body, or log the value.
++            let serialHeader = "X-Apple-I-SRL-NO"
++            if let serial = cpd[serialHeader] as? String,
++               serial == anisetteData.serialNumber,
++               (1...64).contains(serial.utf8.count),
++               serial.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }),
++               request.value(forHTTPHeaderField: serialHeader) == nil {
++                request.setValue(serial, forHTTPHeaderField: serialHeader)
++            }
+             let fields = [
+                 ("X-Apple-Client-App-Name", "capp", "CFBundleName"),
+                 ("X-Apple-I-Client-Bundle-Id", "cbid", "CFBundleIdentifier")
+diff --git a/Tests/SideSignTests/ClientIdentityTests.swift b/Tests/SideSignTests/ClientIdentityTests.swift
+index bf2ab84..07fb7fa 100644
+--- a/Tests/SideSignTests/ClientIdentityTests.swift
++++ b/Tests/SideSignTests/ClientIdentityTests.swift
+@@ -7,7 +7,7 @@ struct ClientIdentityTests {
+     let idHeader = "X-Apple-I-Client-Bundle-Id"
+     let info = ["CFBundleName": "Fixture", "CFBundleIdentifier": "org.example.fixture"]
+     let fixture = AnisetteData(machineID: "", oneTimePassword: "", localUserID: "",
+-        routingInfo: "", deviceID: "", serialNumber: "", clientInfo: "fixture-client-info",
++        routingInfo: "", deviceID: "", serialNumber: "TESTVALUE123", clientInfo: "fixture-client-info",
+         userAgent: "", clientTime: "", locale: "", timeZone: "")
+ 
+     func request(_ operation: String, cpd: [String: String] = [:],
+@@ -36,6 +36,24 @@ struct ClientIdentityTests {
+         #expect(body["cpd"] as? [String: String] == cpd)
+     }
+ 
++    @Test(arguments: ["init", "complete"])
++    func mirrorsOnlyMatchingSerial(operation: String) throws {
++        let key = "X-Apple-I-SRL-NO"
++        let cpd = [key: fixture.serialNumber]
++        let req = try request(operation, cpd: cpd)
++        #expect(req.value(forHTTPHeaderField: key) == fixture.serialNumber)
++        let data = try #require(req.httpBody)
++        let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
++        let body = try #require((plist as? [String: Any])?["Request"] as? [String: Any])
++        #expect(body["cpd"] as? [String: String] == cpd)
++        for other in ["", "NOTMATCHING", "bad\r\nHeader"] {
++            let rejected = try request(operation, cpd: [key: other])
++            #expect(rejected.value(forHTTPHeaderField: key) == nil)
++        }
++        let missing = try request(operation)
++        #expect(missing.value(forHTTPHeaderField: key) == nil)
++    }
++
+     @Test func respectsOverrides() throws {
+         let req = try request("init", cpd: ["capp": "Custom", idHeader.lowercased(): "org.example.custom"])
+         #expect(req.value(forHTTPHeaderField: appHeader) == nil)
+@@ -55,7 +73,8 @@ struct ClientIdentityTests {
+ 
+     @Test(arguments: ["apptokens", "unknown"])
+     func otherRequestsUnchanged(operation: String) throws {
+-        let req = try request(operation)
++        let req = try request(operation, cpd: ["X-Apple-I-SRL-NO": fixture.serialNumber])
++        #expect(req.value(forHTTPHeaderField: "X-Apple-I-SRL-NO") == nil)
+         #expect(req.value(forHTTPHeaderField: appHeader) == nil)
+         #expect(req.value(forHTTPHeaderField: idHeader) == nil)
+     }
